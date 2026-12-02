@@ -364,13 +364,37 @@ uint8_t controlTEC(float t) {
   return duty;
 }
 
+// Cửa mở = khoảng cách > DOOR_OPEN_CM hoặc không có tiếng dội (timeout)
+bool readDoorOpen() {
+  static bool state = false;   // mặc định đang đóng
+  float d[3];
+  for (int i = 0; i < 3; i++) {
+    digitalWrite(PIN_DOOR_TRIG, LOW);  delayMicroseconds(2);
+    digitalWrite(PIN_DOOR_TRIG, HIGH); delayMicroseconds(10);
+    digitalWrite(PIN_DOOR_TRIG, LOW);
+    long us = pulseIn(PIN_DOOR_ECHO, HIGH, 25000);
+    d[i] = us ? us * 0.0343f / 2.0f : 999.0f;
+    delay(20);
+  }
+  // lấy trung vị của 3 lần đo để lọc nhiễu
+  if (d[0] > d[1]) { float t = d[0]; d[0] = d[1]; d[1] = t; }
+  if (d[1] > d[2]) { float t = d[1]; d[1] = d[2]; d[2] = t; }
+  if (d[0] > d[1]) { float t = d[0]; d[0] = d[1]; d[1] = t; }
+  float med = d[1];
+
+  // vùng đệm ±2cm để không nhấp nháy quanh ngưỡng
+  if (med > DOOR_OPEN_CM + 2) state = true;
+  else if (med < DOOR_OPEN_CM - 2) state = false;
+  return state;
+}
+
 void sampleAndQueue(uint32_t now) {
   Reading r = {};
   float t = ds.getTempCByIndex(0);
   r.temp = (t == DEVICE_DISCONNECTED_C || t < -55 || t > 125) ? NAN : t;
   float h = dht.readHumidity();
   r.hum = isnan(h) ? NAN : h;
-  r.door = (digitalRead(PIN_DOOR) != DOOR_CLOSED_LEVEL);
+  r.door = readDoorOpen();
   r.gpsFix = gps.location.isValid() && gps.location.age() < 5000;
   if (r.gpsFix) {
     r.lat = gps.location.lat();
@@ -392,7 +416,8 @@ static bool convPending = false;
 
 void setup() {
   Serial.begin(115200);
-  pinMode(PIN_DOOR, INPUT_PULLUP);
+  pinMode(PIN_DOOR_TRIG, OUTPUT);
+  pinMode(PIN_DOOR_ECHO, INPUT);
   pinMode(PIN_LED, OUTPUT);
 
   ledcSetup(TEC_PWM_CH, 1000, 8);
