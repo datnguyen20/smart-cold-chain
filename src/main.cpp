@@ -349,19 +349,27 @@ AlertLevel evalAlert(const Reading& r, uint32_t now) {
   return lv;
 }
 
-// Điều khiển sò lạnh kiểu tỉ lệ + vùng chết. Mất cảm biến -> tắt TEC.
+// Bật/tắt có độ trễ + thời gian tối thiểu giữa 2 lần đóng ngắt. Mất cảm biến -> tắt ngay.
 uint8_t controlTEC(float t) {
-  static uint8_t duty = 0;
+  static bool on = false;
+  static uint32_t lastSwitch = 0;
+  bool want = on;
+
   if (isnan(t)) {
-    duty = 0;
+    want = false;
   } else {
     float e = t - cfg.setpoint;
-    if (e > TEC_DEADBAND)       duty = (uint8_t)constrain(TEC_MIN_DUTY + e * TEC_KP, 0, 255);
-    else if (e < -TEC_DEADBAND) duty = 0;
-    // trong vùng chết: giữ nguyên duty
+    if (e > TEC_DEADBAND)       want = true;
+    else if (e < -TEC_DEADBAND) want = false;
   }
-  ledcWrite(TEC_PWM_CH, duty);
-  return duty;
+
+  uint32_t now = millis();
+  if (want != on && (isnan(t) || lastSwitch == 0 || now - lastSwitch >= TEC_MIN_SWITCH_MS)) {
+    on = want;
+    lastSwitch = now;
+    digitalWrite(PIN_TEC, on ? RELAY_ON : RELAY_OFF);
+  }
+  return on ? 1 : 0;
 }
 
 // Cửa mở = khoảng cách > DOOR_OPEN_CM hoặc không có tiếng dội (timeout)
@@ -420,9 +428,8 @@ void setup() {
   pinMode(PIN_DOOR_ECHO, INPUT);
   pinMode(PIN_LED, OUTPUT);
 
-  ledcSetup(TEC_PWM_CH, 1000, 8);
-  ledcAttachPin(PIN_TEC, TEC_PWM_CH);
-  ledcWrite(TEC_PWM_CH, 0);
+  digitalWrite(PIN_TEC, RELAY_OFF);
+  pinMode(PIN_TEC, OUTPUT);
 
   loadConfig();
 

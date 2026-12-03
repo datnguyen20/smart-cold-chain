@@ -36,11 +36,17 @@
 #define MAX_BUF_BYTES   (200UL * 1024UL * 1024UL)
 #define FLUSH_BATCH     10   // số bản ghi đồng bộ lại mỗi vòng
 
-// ===================== ĐIỀU KHIỂN TEC (demo) =====================
-#define TEC_PWM_CH      0
-#define TEC_DEADBAND    0.5f
-#define TEC_MIN_DUTY    90
-#define TEC_KP          40.0f
+// ===================== ĐIỀU KHIỂN TEC (relay) =====================
+#define TEC_RELAY_ACTIVE_LOW  1      // module relay kích mức thấp (phổ biến) = 1; kích mức cao = 0
+#if TEC_RELAY_ACTIVE_LOW
+  #define RELAY_ON   LOW
+  #define RELAY_OFF  HIGH
+#else
+  #define RELAY_ON   HIGH
+  #define RELAY_OFF  LOW
+#endif
+#define TEC_DEADBAND        0.5f     // bật khi T > setpoint + 0.5, tắt khi T < setpoint - 0.5
+#define TEC_MIN_SWITCH_MS   30000UL  // tối thiểu 30s giữa 2 lần đổi trạng thái (bảo vệ relay)
 
 // ===================== CHÂN GPIO (ESP32 DevKit V1) =====================
 #define PIN_DS18B20   4    // DS18B20 + trở kéo 4.7k lên 3V3
